@@ -5,6 +5,22 @@ export const env = z
   .object({
     DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//),
     REDIS_URL: z.string().regex(/^rediss?:\/\//),
+    BIND: z.enum(["127.0.0.1", "0.0.0.0"]).default("127.0.0.1"),
+    BACKLOG: z.coerce.number().int().positive().default(50000),
+    MEMORY_MB: z.coerce.number().int().positive().default(512),
+    BATCH: z.coerce.number().int().min(1).max(256).default(128),
+    PROJECTION_RETRY_MS: z.coerce
+      .number()
+      .int()
+      .min(50)
+      .max(60000)
+      .default(250),
+    WORKER_ID: z
+      .string()
+      .regex(/^[\w-]{1,64}$/)
+      .optional(),
+    WORKER_TTL: z.coerce.number().int().min(2).max(600).default(15),
+    POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     LEASE_MS: z.coerce.number().int().min(1000).max(300000).default(15000),
     CONCURRENCY: z.coerce.number().int().min(1).max(128).default(4),
@@ -12,9 +28,17 @@ export const env = z
   })
   .parse(process.env);
 export function log(event: string, details: object = {}) {
-  console.log(JSON.stringify({ time: new Date(), event, ...details }));
+  console.log(
+    JSON.stringify({
+      level: event.includes("error") ? "error" : "info",
+      time: new Date(),
+      event,
+      ...details,
+    }),
+  );
 }
 export const db = new pg.Pool({
+  max: env.POOL_SIZE,
   connectionString: env.DATABASE_URL,
   connectionTimeoutMillis: 3000,
   statement_timeout: 5000,
