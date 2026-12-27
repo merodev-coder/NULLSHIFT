@@ -50,6 +50,26 @@ await fixture(async (c, q, start, url, restart, interruptResponse) => {
       digest,
     ]);
     await assert.rejects(restricted.get(visible.id), /401/);
+    await db.query("UPDATE api_keys SET expires=NULL WHERE digest=$1", [
+      digest,
+    ]);
+    const bucket = "ns:limit:" + digest;
+    await redis.set(bucket, "4999", { EX: 60 });
+    await restricted.get(visible.id);
+    await assert.rejects(restricted.get(visible.id), /429/);
+    assert.equal(await redis.get(bucket), "5001");
+    await redis.del(bucket);
+    await Promise.all(
+      Array.from({ length: 12 }, () => restricted.get(visible.id)),
+    );
+    assert.equal(await redis.get(bucket), "12");
+    await db.query("UPDATE api_keys SET revoked=now() WHERE digest=$1", [
+      digest,
+    ]);
+    await assert.rejects(restricted.get(visible.id), /401/);
+    console.log(
+      "PASS concurrent quota accounting and immediate key revocation",
+    );
     await c.cancel(hidden.id);
     await c.cancel(visible.id);
     console.log(

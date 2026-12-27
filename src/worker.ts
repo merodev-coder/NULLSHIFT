@@ -106,6 +106,8 @@ export async function run(
       stop = true;
       void register().catch(() => {});
     });
+  // Prime policy before slots make their first claim. The scheduler retries outages.
+  await register().catch(() => log("registration_error"));
   async function loop(schedule: boolean) {
     while (!stop) {
       try {

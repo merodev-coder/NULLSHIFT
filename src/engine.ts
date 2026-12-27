@@ -69,6 +69,9 @@ export async function submit(
   );
 }
 let sha: string | undefined;
+export async function prepareEngine() {
+  sha = await redis.scriptLoad(script);
+}
 async function execute(args: string[]) {
   sha ??= await redis.scriptLoad(script);
   try {

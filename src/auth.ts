@@ -22,6 +22,17 @@ export function permit(g: Grant, s: Scope, q?: string) {
   )
     throw new Problem(403, "FORBIDDEN");
 }
+// Only increment an existing key bucket. Never allocate buckets for unknown tokens.
+const admission = `
+local function hit(k)
+ local n=redis.call('INCR',k)
+ if n==1 then redis.call('EXPIRE',k,60) end
+ return n
+end
+if hit(KEYS[1])>tonumber(ARGV[1])*5 then return -1 end
+if redis.call('EXISTS',KEYS[2])==0 then return 0 end
+if hit(KEYS[2])>tonumber(ARGV[1]) then return -1 end
+return 1`;
 async function limit(key: string, max: number) {
   const n = await redis.eval(
     "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
@@ -30,13 +41,17 @@ async function limit(key: string, max: number) {
   if (Number(n) > max) throw new Problem(429, "RATE_LIMIT");
 }
 export const authenticate: RequestHandler = async (req, res, next) => {
-  await limit("ip:" + req.ip, env.RATE_LIMIT * 5);
   const key = /^Bearer ([0-9a-f]{64})$/.exec(
     req.get("authorization") || "",
   )?.[1];
   const digest = createHash("sha256")
     .update(key || "")
     .digest("hex");
+  const counted = await redis.eval(admission, {
+    keys: ["ns:limit:ip:" + req.ip, "ns:limit:" + digest],
+    arguments: [String(env.RATE_LIMIT)],
+  });
+  if (counted === -1) throw new Problem(429, "RATE_LIMIT");
   if (!key) throw new Problem(401, "UNAUTHORIZED");
   // Read policy and current grant in the same snapshot, without caching credentials.
   const queue = /^\/queues\/([\w-]{1,64})(?:\/|$)/.exec(req.path)?.[1];
@@ -51,7 +66,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
     values: [digest, queue ?? null],
   });
   if (!grant) throw new Problem(401, "UNAUTHORIZED");
-  await limit(digest, env.RATE_LIMIT);
+  if (counted === 0) await limit(digest, env.RATE_LIMIT);
   res.locals.grant = grant;
   res.locals.prefetched = queue;
   if (grant.stale)

@@ -7,7 +7,15 @@ import { cleanup } from "./maintenance.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db, redis, connect, close, log, env } from "./db.js";
-import { name, input, get, change, submit, expose } from "./engine.js";
+import {
+  prepareEngine,
+  name,
+  input,
+  get,
+  change,
+  submit,
+  expose,
+} from "./engine.js";
 import { drain } from "./history.js";
 const app = express();
 app.disable("x-powered-by");
@@ -133,12 +141,16 @@ app.post(["/queues/:queue/jobs", "/queues/:queue/bulk"], async (req, res) => {
   if (!safe(data)) return res.sendStatus(400);
   const key = optionalKey.parse(req.get("Idempotency-Key"));
   if (bulk && !key) return res.sendStatus(400);
-  const result = [];
   const start = Date.now();
-  for (const [i, x] of data.entries()) {
-    const j = await submit(q, x, bulk ? key + ":" + i : key, p);
-    if (!j) return res.sendStatus(409);
-    result.push(expose(j));
+  // Bound fanout to the validated 20 items. Redis serializes each admission.
+  const replies = await Promise.allSettled(
+    data.map((x, i) => submit(q, x, bulk ? key + ":" + i : key, p)),
+  );
+  const result = [];
+  for (const reply of replies) {
+    if (reply.status === "rejected") throw reply.reason;
+    if (!reply.value) return res.sendStatus(409);
+    result.push(expose(reply.value));
   }
   const ms = Date.now() - start;
   void redis
@@ -300,6 +312,9 @@ const errors: ErrorRequestHandler = (err, _, res, next) => {
 };
 app.use(errors);
 await connect();
+await prepareEngine();
+batchInput.parse([{ type: "echo" }]);
+input.parse({ type: "echo" });
 const server = app.listen(env.PORT, env.BIND, () =>
   log("listening", { port: env.PORT }),
 );
