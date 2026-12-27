@@ -51,7 +51,13 @@ export const redis = createClient({
 redis.on("error", () => log("redis_error"));
 db.on("error", () => log("postgres_error"));
 export async function connect() {
-  await Promise.all([redis.connect(), db.query("SELECT 1")]);
+  // Avoid opening a burst of authenticated connections on the first concurrent requests.
+  await Promise.all([
+    redis.connect(),
+    ...Array.from({ length: Math.min(env.POOL_SIZE, 10) }, () =>
+      db.query("SELECT 1"),
+    ),
+  ]);
 }
 export async function close() {
   if (redis.isOpen) redis.destroy();
