@@ -1,0 +1,28 @@
+services:
+  migrate:
+    build: .
+    environment: &db
+      DATABASE_URL: postgres://nullshift:${POSTGRES_PASSWORD}@postgres:5432/nullshift
+      REDIS_URL: redis://redis:6379
+    command: ["node","dist/src/admin.js","migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    build: .
+    environment:
+      <<: *db
+      BIND: 0.0.0.0
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: &ready
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    stop_grace_period: 45s
+  worker:
+    build: .
+    command: ["node","dist/src/worker.js"]
+    environment:
+      <<: *db
+      QUEUE: ${QUEUE:-default}
+      CONCURRENCY: ${CONCURRENCY:-4}
+    depends_on: *ready
+    stop_grace_period: 45s

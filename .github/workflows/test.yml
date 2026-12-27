@@ -5,14 +5,29 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npm ci
-      - run: node setup.mjs && docker compose up -d --wait
-      - run: npm test
-      - run: npm run admin -- migrate && npm run integration
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run format && npm run lint && npm run typecheck
+      - run: node setup.mjs && docker compose -f compose.test.yaml up -d --wait
+      - shell: bash
+        run: |
+          set -eo pipefail
+          npm test | tee results.txt
+          npm run admin -- migrate
+          npm run admin -- migrate
+          npm run integration | tee -a results.txt
+          npm run v2 | tee -a results.txt
+          node --env-file=.env dist/tests/outages.js | tee -a results.txt
+          npm pack --dry-run
+      - run: npm audit --audit-level=high
+      - run: docker compose -f compose.yaml -f compose.app.yaml config --quiet && docker build -t nullshift:ci .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification
+          path: results.txt

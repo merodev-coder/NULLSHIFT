@@ -1,0 +1,23 @@
+name: nullshift-disposable
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nullshift
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run node setup.mjs}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["testpg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "nullshift"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server","--appendonly","yes","--maxmemory-policy","noeviction"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 2s
+      retries: 30
+volumes:
+  testpg:
