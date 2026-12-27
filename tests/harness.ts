@@ -1,0 +1,59 @@
+import { spawn } from "node:child_process";
+import { randomBytes, createHash } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
+import { db, env, close } from "../src/db.js";
+import { Nullshift } from "../sdk/index.js";
+export async function until(check: () => Promise<boolean>, ms = 10000) {
+  const end = Date.now() + ms;
+  do {
+    if (await check()) return;
+    await wait(50);
+  } while (Date.now() < end);
+  throw Error("Condition timed out: " + check);
+}
+export async function fixture(
+  test: (
+    client: Nullshift,
+    q: string,
+    start: () => ReturnType<typeof spawn>,
+    url: string,
+  ) => Promise<void>,
+) {
+  const q = "test_" + randomBytes(6).toString("hex");
+  const key = randomBytes(32).toString("hex");
+  const digest = createHash("sha256").update(key).digest("hex");
+  const url = "http://127.0.0.1:" + env.PORT;
+  const client = new Nullshift(url, key);
+  const children: ReturnType<typeof spawn>[] = [];
+  function launch(script: string) {
+    const p = spawn(process.execPath, ["dist/src/" + script + ".js"], {
+      env: {
+        ...process.env,
+        QUEUE: q,
+        LEASE_MS: "1200",
+        CONCURRENCY: "2",
+        RATE_LIMIT: "5000",
+      },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    children.push(p);
+    return p;
+  }
+  try {
+    await db.query("INSERT INTO api_keys VALUES ($1)", [digest]);
+    const api = launch("server");
+    await until(async () => {
+      if (api.exitCode !== null) throw Error("API exited");
+      return fetch(url + "/health")
+        .then((r) => r.ok)
+        .catch(() => false);
+    });
+    await client.create(q);
+    await test(client, q, () => launch("worker"), url);
+  } finally {
+    for (const p of children)
+      if (p.exitCode === null && !p.killed) p.kill("SIGKILL");
+    await db.query("DELETE FROM api_keys WHERE digest=$1", [digest]);
+    await close();
+  }
+}
