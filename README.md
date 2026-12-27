@@ -1,10 +1,22 @@
 # NULLSHIFT
 
+[![Tests on main](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml?query=branch%3Amain)
+
 **Background jobs. Built for reliability.**
 
 NULLSHIFT is a backend-only TypeScript job engine. Submit work through Express, return an ID to your caller and let independent Node processes run trusted handlers. Redis Lua scripts coordinate claims and retries. PostgreSQL stores API key digests, queue settings, snapshots and execution history.
 
-In a [local benchmark](docs/operations.md#local-benchmark), a 5.2-second job took **8.76 ms to accept** and 5.67 seconds to observe as complete. Delivery is at least once. Make side effects safe to repeat.
+Delivery is at least once. Make side effects safe to repeat.
+
+## Test results and benchmark
+
+On Windows with two worker processes, the API accepted a 5.2-second job in **11.29 ms**. The client observed completion after **5.64 seconds**. Ten concurrent clients then submitted 300 echo jobs at **832 submissions/s** with **13.85 ms p95** submission latency. The benchmark checked all 301 completed jobs in PostgreSQL.
+
+![Selected local command output showing passing unit and integration tests and benchmark timings in milliseconds](docs/verification.png)
+
+[Full local output](docs/verification.txt) · [Benchmark source](tests/bench.ts) · [Earlier run and methodology](docs/operations.md#local-benchmark)
+
+[GitHub Actions on the same revision](https://github.com/merodev-coder/NULLSHIFT/actions/runs/52032296681) also passed the build, unit tests, PostgreSQL and Redis integration tests, and dependency audit on Linux. The benchmark runs locally and timings vary by machine.
 
 ## Quickstart
 

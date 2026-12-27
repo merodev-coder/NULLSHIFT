@@ -1,0 +1,43 @@
+Commit b54e5a2a8826fa67bf28b88dc2595e0f8b6acfc9 | v26.15.0 | Windows X64 | 2026-12-27T00:36:50.0006208Z
+> npm run test
+
+> nullshift@1.0.0 test
+> npm run build && node --test dist/tests/*.test.js
+
+
+> nullshift@1.0.0 build
+> tsc
+
+✔ reject invalid PostgreSQL JSON and bound nesting (0.7627ms)
+✔ require TLS off loopback (0.2165ms)
+✔ prevent path traversal (0.1318ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83.499
+Exit code 0
+> npm run integration
+
+> nullshift@1.0.0 integration
+> node --env-file-if-exists=.env dist/tests/integration.js
+
+PASS auth, validation, pause, deduplication, cancellation, crash recovery, timeout, replay, recurrence, distributed claims and history
+Exit code 0
+> npm run bench
+
+> nullshift@1.0.0 bench
+> node --env-file-if-exists=.env dist/tests/bench.js
+
+{
+  accepted: 11.286600000000021,
+  observed: 5644.2516000000005,
+  perSecond: 831.6146630297393,
+  p50: 7.083099999999831,
+  p95: 13.852600000000166,
+  p99: 117.03060000000005
+}
+Exit code 0
