@@ -1,12 +1,30 @@
-# NULLSHIFT V2
+# NULLSHIFT V2.1
 
-[![V2 tests](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml/badge.svg?branch=release%2Fnullshift-v2)](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml?query=branch%3Arelease%2Fnullshift-v2)
+[![V2 tests](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml?query=branch%3Amain)
 
 **Background jobs. Built for reliability.**
 
 A backend-only TypeScript job engine with a custom Redis scheduler, independent Node workers and PostgreSQL history. Submit a job over HTTP and get its ID while a worker handles the slow part. Delivery is at least once. Use the job ID to deduplicate external effects.
 
-## V2 test results
+## V2.1 test results
+
+Three fresh runs per configuration on the same Windows host. Each column shows median results. The first row measures how quickly the API accepted a 5.2-second job. The remaining rows cover 300 echo requests with ten concurrent clients.
+
+| Measurement | V2.0 baseline | V2.1 default | V2.1 Node transport |
+|---|---:|---:|---:|
+| First job accepted | 16.53 ms | 12.18 ms | 10.92 ms |
+| Single-job submissions/s | 661 | 1,129 | 1,257 |
+| Echo p50 | 11.57 ms | 7.86 ms | 7.49 ms |
+| Echo p95 | 18.49 ms | 13.87 ms | 11.60 ms |
+| Echo p99 | 115.23 ms | 16.24 ms | 15.05 ms |
+
+The default SDK handled **71% more single-job submissions/s**. One default run reached 70.19 ms p99. The optional Node client stayed below 16 ms p99 in all three runs. Pass `{ transport: "node" }` in the SDK options to use it.
+
+With 20 jobs per HTTP request, the separate bulk test accepted **5,721 jobs/s** using Node and verified 2,000 completed snapshots. Only the median p99 target was met for individual submissions. First acceptance under 5 ms, 2,000 individual submissions/s and p95 under 10 ms remain goals.
+
+[Benchmark method and changes](docs/benchmarks-2.1.md) · [Full V2.1 output](docs/performance-2.1.txt) · [Main branch CI](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml?query=branch%3Amain)
+
+## Historical V2.0 test results
 
 [GitHub Actions verification](https://github.com/merodev-coder/NULLSHIFT/actions/runs/52034791506) includes real PostgreSQL and Redis restarts, worker termination, API restart, scoped access checks and a container build. Open the workflow artifact for its test log. The benchmarks below ran locally.
 
@@ -59,7 +77,7 @@ stateDiagram-v2
 Use Node 24+ and Docker Compose v2 on a fresh checkout. For existing services, copy .env.example to .env and configure dedicated PostgreSQL and Redis instances instead of running setup and Compose.
 
 ```sh
-git clone --branch release/nullshift-v2 https://github.com/merodev-coder/NULLSHIFT.git
+git clone --branch main https://github.com/merodev-coder/NULLSHIFT.git
 cd NULLSHIFT
 npm ci
 node setup.mjs
@@ -69,6 +87,7 @@ npm run admin -- migrate
 npm run integration
 npm run v2
 npm run bench
+npm run bulk
 npm run load
 npm run admin -- key
 ```

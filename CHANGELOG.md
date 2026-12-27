@@ -1,4 +1,11 @@
-# NULLSHIFT v2.0.0 — review candidate
+# NULLSHIFT v2.1.0
+
+- Reuse request schemas, combine live grant and policy lookups, preconnect the PostgreSQL pool and preload Redis scripts.
+- Pipeline bounded bulk admissions. All validated items can be attempted even if another item fails. Retry with the same ordered batch and key.
+- Add an optional Node SDK transport and test cancellation, redirects, quotas, revocation and lost responses.
+- See the [performance report](docs/benchmarks-2.1.md). No new database migration.
+
+## NULLSHIFT v2.0.0 — review candidate
 
 ## Changes since V1
 
