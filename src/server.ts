@@ -11,6 +11,9 @@ import { name, input, get, change, submit, expose } from "./engine.js";
 import { drain } from "./history.js";
 const app = express();
 app.disable("x-powered-by");
+app.disable("etag");
+const batchInput = z.array(z.record(z.string(), z.unknown())).min(1).max(20);
+const optionalKey = name.optional();
 app.use((req, res, next) => {
   const requestId = randomUUID();
   res.set("X-Request-ID", requestId);
@@ -89,7 +92,12 @@ app.use("/queues/:queue", async (req, res, next) => {
   const q = name.parse(req.params.queue);
   const g = res.locals.grant;
   if (g.allowed && !g.allowed.includes(q)) return res.sendStatus(403);
-  const p = await config(q);
+  const p =
+    res.locals.prefetched === q
+      ? g.config === null
+        ? null
+        : policy.parse(g.config)
+      : await config(q);
   if (!p) return res.sendStatus(404);
   res.locals.queue = q;
   res.locals.policy = p;
@@ -117,16 +125,13 @@ app.post(["/queues/:queue/jobs", "/queues/:queue/bulk"], async (req, res) => {
   permit(res.locals.grant, "jobs:write", q);
   if (p.paused) return res.sendStatus(409);
   const bulk = req.path.endsWith("/bulk");
-  const data = z
-    .array(z.record(z.string(), z.unknown()))
-    .min(1)
-    .max(20)
+  const data = batchInput
     .parse(bulk ? req.body : [req.body])
     .map((x) =>
       input.parse({ attempts: p.attempts, timeoutMs: p.timeoutMs, ...x }),
     );
   if (!safe(data)) return res.sendStatus(400);
-  const key = name.optional().parse(req.get("Idempotency-Key"));
+  const key = optionalKey.parse(req.get("Idempotency-Key"));
   if (bulk && !key) return res.sendStatus(400);
   const result = [];
   const start = Date.now();

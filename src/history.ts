@@ -2,6 +2,7 @@ import { transitions } from "./policy.js";
 import { z } from "zod";
 import { db, redis, env } from "./db.js";
 import { expose, type RecordJob } from "./engine.js";
+const eventId = z.uuid();
 // Delete only committed stream entries. Concurrent readers may safely replay a batch.
 export async function drain(stream = "ns:events") {
   const rows = await redis.xRange(stream, "-", "+", { COUNT: env.BATCH });
@@ -15,7 +16,7 @@ export async function drain(stream = "ns:events") {
   const events = rows.map(({ message, id }) => {
     const raw = fixes.find((x) => x.stream_id === id)?.replacement || message;
     const j = JSON.parse(raw.job) as RecordJob;
-    z.uuid().parse(j.id);
+    eventId.parse(j.id);
     if (
       !Object.hasOwn(transitions, j.state) ||
       !Number.isSafeInteger(j.version) ||

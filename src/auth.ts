@@ -37,22 +37,29 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   const digest = createHash("sha256")
     .update(key || "")
     .digest("hex");
-  const grant =
-    key &&
-    (
-      await db.query<Grant>(
-        "SELECT scopes,allowed FROM api_keys WHERE digest=$1 AND revoked IS NULL AND (expires IS NULL OR expires>now())",
-        [digest],
-      )
-    ).rows[0];
+  if (!key) throw new Problem(401, "UNAUTHORIZED");
+  // Read policy and current grant in the same snapshot, without caching credentials.
+  const queue = /^\/queues\/([\w-]{1,64})(?:\/|$)/.exec(req.path)?.[1];
+  const {
+    rows: [grant],
+  } = await db.query<Grant & { config: unknown; stale: boolean }>({
+    name: "grant-and-policy",
+    text: `SELECT k.scopes,k.allowed,q.config,
+ (k.last_used IS NULL OR k.last_used<now()-interval '1 minute') AS stale
+ FROM api_keys k LEFT JOIN queues q ON q.name=$2
+ WHERE k.digest=$1 AND k.revoked IS NULL AND (k.expires IS NULL OR k.expires>now())`,
+    values: [digest, queue ?? null],
+  });
   if (!grant) throw new Problem(401, "UNAUTHORIZED");
   await limit(digest, env.RATE_LIMIT);
   res.locals.grant = grant;
-  void db
-    .query(
-      "UPDATE api_keys SET last_used=now() WHERE digest=$1 AND (last_used IS NULL OR last_used<now()-interval '1 minute')",
-      [digest],
-    )
-    .catch(() => {});
+  res.locals.prefetched = queue;
+  if (grant.stale)
+    void db
+      .query(
+        "UPDATE api_keys SET last_used=now() WHERE digest=$1 AND (last_used IS NULL OR last_used<now()-interval '1 minute')",
+        [digest],
+      )
+      .catch(() => {});
   next();
 };
