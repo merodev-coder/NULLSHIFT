@@ -40,7 +40,10 @@ export async function fixture(
     return p;
   }
   try {
-    await db.query("INSERT INTO api_keys VALUES ($1)", [digest]);
+    await db.query(
+      "INSERT INTO api_keys(digest,scopes) VALUES ($1,ARRAY['admin'])",
+      [digest],
+    );
     const api = launch("server");
     await until(async () => {
       if (api.exitCode !== null) throw Error("API exited");
