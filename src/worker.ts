@@ -1,3 +1,4 @@
+import { safe } from "./json.js";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { connect, close, env, redis, log } from "./db.js";
@@ -38,10 +39,7 @@ async function execute(j: RecordJob, handlers: Map<string, Handler>) {
       ),
     ]);
     const result = JSON.stringify(output ?? null);
-    if (
-      Buffer.byteLength(result) > 16384 ||
-      JSON.stringify(JSON.parse(result)).includes("\\u0000")
-    )
+    if (Buffer.byteLength(result) > 16384 || !safe(JSON.parse(result)))
       throw Error();
     await update("done", result);
   } catch {

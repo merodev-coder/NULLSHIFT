@@ -1,3 +1,4 @@
+import { safe } from "./json.js";
 import express, { type ErrorRequestHandler } from "express";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -94,16 +95,6 @@ app.post("/queues/:queue/jobs", async (req, res) => {
   if (!j) return res.sendStatus(409);
   res.status(202).json(expose(j));
 });
-function safe(x: unknown, depth = 0): boolean {
-  if (depth > 32) return false;
-  if (typeof x === "string") return !x.includes("\0") && x.isWellFormed();
-  if (typeof x === "number") return Number.isFinite(x);
-  return (
-    !x ||
-    typeof x !== "object" ||
-    Object.entries(x).every(([k, v]) => safe(k) && safe(v, depth + 1))
-  );
-}
 const page = z.coerce.number().int().min(0).max(10000000).default(0);
 app.get("/queues/:queue/jobs", async (req, res) => {
   const start = page.parse(req.query.offset);
