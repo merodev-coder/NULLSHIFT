@@ -1,5 +1,5 @@
 import { db, redis } from "./db.js";
-import { get, change, type RecordJob } from "./engine.js";
+import { get, change } from "./engine.js";
 export async function cleanup(apply = false) {
   const ids = await redis.zRangeByScore("ns:archive", 0, Date.now(), {
     LIMIT: { offset: 0, count: 32 },

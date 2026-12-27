@@ -3,8 +3,8 @@ import { z } from "zod";
 import { db, redis, env } from "./db.js";
 import { expose, type RecordJob } from "./engine.js";
 // Delete only committed stream entries. Concurrent readers may safely replay a batch.
-export async function drain() {
-  const rows = await redis.xRange("ns:events", "-", "+", { COUNT: env.BATCH });
+export async function drain(stream = "ns:events") {
+  const rows = await redis.xRange(stream, "-", "+", { COUNT: env.BATCH });
   if (!rows.length) return 0;
   const fixes = (
     await db.query(
@@ -49,7 +49,7 @@ export async function drain() {
     client.release();
   }
   await redis.xDel(
-    "ns:events",
+    stream,
     rows.map((r) => r.id),
   );
   return rows.length;

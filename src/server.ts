@@ -98,7 +98,11 @@ app.use("/queues/:queue", async (req, res, next) => {
 app.patch("/queues/:queue", async (req, res) => {
   const q = res.locals.queue;
   permit(res.locals.grant, "queues:write", q);
-  const patch = policy.partial().parse(req.body);
+  const fields = z.record(z.string(), z.unknown()).parse(req.body);
+  const checked = policy.parse({ ...res.locals.policy, ...fields });
+  const patch = Object.fromEntries(
+    Object.entries(checked).filter(([k]) => Object.hasOwn(fields, k)),
+  );
   const { rows } = await db.query(
     "UPDATE queues SET config=config || $2::jsonb WHERE name=$1 RETURNING config",
     [q, patch],

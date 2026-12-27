@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { db } from "./db.js";
+
 const seconds = z.int().min(1).max(31536000);
 export const policy = z.strictObject({
   paused: z.boolean().default(false),
@@ -21,6 +21,7 @@ export const policy = z.strictObject({
 });
 export type Policy = z.output<typeof policy>;
 export async function config(q: string) {
+  const { db } = await import("./db.js");
   const row = await db.query("SELECT config FROM queues WHERE name=$1", [q]);
   return row.rowCount ? policy.parse(row.rows[0].config) : null;
 }
