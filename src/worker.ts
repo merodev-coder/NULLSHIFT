@@ -8,11 +8,19 @@ export type Handler = (
   data: Record<string, unknown>,
   ctx: { signal: AbortSignal; id: string; attempt: number },
 ) => Promise<unknown>;
-const worker = randomUUID();
+import { notifications } from "./wake.js";
+import { config } from "./policy.js";
+export class PermanentError extends Error {}
+const worker = (env.WORKER_ID || "worker") + "-" + randomUUID();
+let active = 0;
 async function execute(j: RecordJob, handlers: Map<string, Handler>) {
+  active++;
+  const start = performance.now();
+  const context = { jobId: j.id, queue: j.queue, worker, attempt: j.attempt };
+  log("started", context);
   const controller = new AbortController();
   const { signal } = controller;
-  const update = (op: string, arg = "") =>
+  const update = (op: "beat" | "fail" | "done", arg = "") =>
     change(op, j.id, j.queue, j.token!, arg);
   let reason = "handler error";
   const beat = setInterval(() => {
@@ -41,10 +49,18 @@ async function execute(j: RecordJob, handlers: Map<string, Handler>) {
     const result = JSON.stringify(output ?? null);
     if (Buffer.byteLength(result) > 16384 || !safe(JSON.parse(result)))
       throw Error();
-    await update("done", result);
-  } catch {
+    if (await update("done", result))
+      log("completed", { ...context, duration: performance.now() - start });
+  } catch (e) {
+    if (e instanceof PermanentError) reason = "permanent";
+    log("failed", {
+      ...context,
+      category: reason,
+      duration: performance.now() - start,
+    });
     await update("fail", reason);
   } finally {
+    active--;
     clearTimeout(timer);
     clearInterval(beat);
   }
@@ -54,22 +70,56 @@ export async function run(
   queue = name.parse(process.env.QUEUE ?? "default"),
 ) {
   await connect();
+  const hints = await notifications(queue);
   let stop = false;
+  let nextRefresh = 0;
+  async function register() {
+    const settings = await config(queue);
+    if (!settings) throw Error("unknown queue");
+    await redis.set("ns:q:" + queue + ":policy", JSON.stringify(settings), {
+      EX: 5,
+      NX: true,
+    });
+    await redis.set(
+      "ns:w:" + worker,
+      JSON.stringify({
+        worker,
+        queue,
+        active,
+        slots: env.CONCURRENCY,
+        status: stop ? "draining" : active ? "active" : "idle",
+        heartbeat: Date.now(),
+      }),
+      { EX: env.WORKER_TTL },
+    );
+  }
+  await register();
   for (const s of ["SIGTERM", "SIGINT"])
     process.once(s, () => {
       stop = true;
+      void register().catch(() => {});
     });
   async function loop(schedule: boolean) {
     while (!stop) {
       try {
         if (schedule) {
-          await redis.set("ns:w:" + worker, queue, { PX: env.LEASE_MS });
+          if (Date.now() >= nextRefresh) {
+            await register();
+            nextRefresh = Date.now() + 1000;
+          }
           await tick(queue);
           await wait(Math.min(250, env.LEASE_MS / 4));
         } else {
-          const job = await change("claim", "", queue, randomUUID(), worker);
+          const job = await change(
+            "claim",
+            "",
+            queue,
+            randomUUID(),
+            worker,
+            "registered",
+          );
           if (job) await execute(job, handlers);
-          else await wait(75);
+          else await hints.idle();
         }
       } catch {
         log("worker_error");
@@ -82,6 +132,8 @@ export async function run(
     loop(true),
     ...Array.from({ length: env.CONCURRENCY }, () => loop(false)),
   ]);
+  hints.close();
+  await redis.del("ns:w:" + worker).catch(() => {});
   await close();
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href)
