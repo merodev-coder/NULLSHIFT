@@ -5,3 +5,7 @@ dist/
 .test-artifacts/
 *.log
 coverage/
+*.dump
+*.rdb
+*.aof
+repair-private/

@@ -1,35 +1,75 @@
-# NULLSHIFT
+# NULLSHIFT V2
 
-[![Tests on main](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml?query=branch%3Amain)
+[![V2 tests](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml/badge.svg?branch=release%2Fnullshift-v2)](https://github.com/merodev-coder/NULLSHIFT/actions/workflows/test.yml?query=branch%3Arelease%2Fnullshift-v2)
 
 **Background jobs. Built for reliability.**
 
-NULLSHIFT is a backend-only TypeScript job engine. Submit work through Express, return an ID to your caller and let independent Node processes run trusted handlers. Redis Lua scripts coordinate claims and retries. PostgreSQL stores API key digests, queue settings, snapshots and execution history.
+A backend-only TypeScript job engine with a custom Redis scheduler, independent Node workers and PostgreSQL history. Submit a job over HTTP and get its ID while a worker handles the slow part. Delivery is at least once. Use the job ID to deduplicate external effects.
 
-Delivery is at least once. Make side effects safe to repeat.
+## V2 test results
 
-## Test results and benchmark
+[GitHub Actions verification](https://github.com/merodev-coder/NULLSHIFT/actions/runs/52034791506) includes real PostgreSQL and Redis restarts, worker termination, API restart, scoped access checks and a container build. Open the workflow artifact for its test log. The benchmarks below ran locally.
 
-On Windows with two worker processes, the API accepted a 5.2-second job in **11.29 ms**. The client observed completion after **5.64 seconds**. Ten concurrent clients then submitted 300 echo jobs at **832 submissions/s** with **13.85 ms p95** submission latency. The benchmark checked all 301 completed jobs in PostgreSQL.
+| Windows loopback | V1 | V2 |
+|---|---:|---:|
+| 5.2 s handler, HTTP acceptance | 10.39 ms | 16.65 ms |
+| 300 echo jobs, submissions per second | 1,059 | 746 |
+| Two workers, Redis commands in 3 idle seconds | 561 | 252 |
+| 2,000 mixed jobs, mean time until first claim | 749 ms | 229 ms |
 
-![Selected local command output showing passing unit and integration tests and benchmark timings in milliseconds](docs/verification.png)
+The longer V2 run projected **20,000 terminal jobs in 31.66 seconds** with **13.57 ms p95 HTTP latency**. This includes deliberate failures. V2 used fewer idle Redis commands and more commands under load. Echo submissions slowed by about 30%.
 
-[Full local output](docs/verification.txt) · [Benchmark source](tests/bench.ts) · [Earlier run and methodology](docs/operations.md#local-benchmark)
+![Selected output from local unit, integration, recovery and mixed load tests](docs/v2-verification.png)
 
-[GitHub Actions on the same revision](https://github.com/merodev-coder/NULLSHIFT/actions/runs/52032296681) also passed the build, unit tests, PostgreSQL and Redis integration tests, and dependency audit on Linux. The benchmark runs locally and timings vary by machine.
+[Full local transcript](docs/v2-verification.txt) · [Methodology and regressions](docs/benchmarks-v2.md) · [V2 tests](tests/v2.ts) · [V1 evidence](docs/verification.txt)
+
+## Architecture
+
+```mermaid
+flowchart LR
+ Client[SDK or HTTP] --> API[Express]
+ API -->|grants and policies| PG[(PostgreSQL)]
+ API -->|atomic Lua operations| R[(Redis)]
+ R -->|wake hints| W[Worker pool]
+ W -->|claims, leases, retries, schedules| R
+ R -->|transition stream| P[Projector in API]
+ P -->|versioned transaction| PG
+```
+
+```mermaid
+stateDiagram-v2
+ [*] --> delayed
+ [*] --> pending
+ delayed --> pending
+ pending --> processing
+ processing --> completed
+ processing --> failed
+ failed --> retrying
+ retrying --> pending
+ failed --> dead_lettered
+ dead_lettered --> pending: replay
+ pending --> cancelled
+ processing --> cancelled
+ delayed --> cancelled
+ retrying --> cancelled
+```
 
 ## Quickstart
 
 Use Node 24+ and Docker Compose v2 on a fresh checkout. For existing services, copy .env.example to .env and configure dedicated PostgreSQL and Redis instances instead of running setup and Compose.
 
 ```sh
+git clone --branch release/nullshift-v2 https://github.com/merodev-coder/NULLSHIFT.git
+cd NULLSHIFT
 npm ci
 node setup.mjs
 docker compose up -d --wait
 npm test
 npm run admin -- migrate
 npm run integration
+npm run v2
 npm run bench
+npm run load
 npm run admin -- key
 ```
 
@@ -39,11 +79,11 @@ Run `npm start` and `npm run worker` in separate terminals. Check [health](http:
 
 ```ts
 import { Nullshift } from "./sdk/index.js"
-const jobs = new Nullshift("http://127.0.0.1:3000", process.env.API_KEY!)
+const jobs = new Nullshift("http://127.0.0.1:3000/api/v2", process.env.API_KEY!, { retries: 2 })
 const job = await jobs.submit("default", {
   type: "echo", payload: { message: "hello" }
 }, crypto.randomUUID())
-console.log(await jobs.get(job.id))
+console.log(await jobs.wait(job.id))
 ```
 
 The root package exports the compiled SDK. After building, install the local directory in another TypeScript app with `npm install ../NULLSHIFT` and import from `nullshift`.
@@ -64,6 +104,11 @@ await run(new Map([["count", count]]), "reports")
 
 Scale by starting more copies with the same handlers. CONCURRENCY controls slots per process. Keep a worker running for each queue that needs scheduled work or recovery. SIGTERM and SIGINT stop new claims and let running handlers finish.
 
-- [HTTP and SDK inputs](docs/api.md)
-- [Architecture walkthrough, security and recovery](docs/operations.md)
-- [Live failure and concurrency tests](tests/integration.ts)
+## Learn and operate
+
+- [V2 API, CLI, migration, backups and security](docs/v2.md)
+- [OpenAPI route reference](docs/openapi.json) and [base HTTP contract](docs/api.md)
+- [Implementation audit](docs/v2-audit.md) and [release notes and limitations](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+
+To run the entire stack with two workers after generating .env, use `docker compose -f compose.yaml -f compose.app.yaml up --build --scale worker=2`. Stop other local API processes first. For isolated tests use `docker compose -f compose.test.yaml up -d --wait` instead of the development stack. These configurations share host ports.

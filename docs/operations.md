@@ -1,4 +1,6 @@
-# Operating NULLSHIFT
+# Operating NULLSHIFT V1
+
+Historical reference only. See [V2 operations](v2.md) for current policies and safeguards.
 
 ## Read the implementation in seven steps
 
