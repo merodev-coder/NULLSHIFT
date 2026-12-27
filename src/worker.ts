@@ -1,7 +1,7 @@
 import { safe } from "./json.js";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
-import { connect, close, env, redis, log } from "./db.js";
+import { close, env, redis, log } from "./db.js";
 import { change, tick, name, type RecordJob } from "./engine.js";
 import { pathToFileURL } from "node:url";
 export type Handler = (
@@ -26,9 +26,15 @@ async function execute(j: RecordJob, handlers: Map<string, Handler>) {
   const beat = setInterval(() => {
     void update("beat")
       .then((ok) => {
-        if (!ok) controller.abort();
+        if (!ok) {
+          reason = "ownership lost";
+          controller.abort();
+        }
       })
-      .catch(() => controller.abort());
+      .catch(() => {
+        reason = "redis unavailable";
+        controller.abort();
+      });
   }, env.LEASE_MS / 3);
   const timer = setTimeout(() => {
     reason = "timeout";
@@ -69,17 +75,19 @@ export async function run(
   handlers: Map<string, Handler>,
   queue = name.parse(process.env.QUEUE ?? "default"),
 ) {
-  await connect();
+  name.parse(queue);
+  await redis.connect();
   const hints = await notifications(queue);
   let stop = false;
   let nextRefresh = 0;
   async function register() {
     const settings = await config(queue);
     if (!settings) throw Error("unknown queue");
-    await redis.set("ns:q:" + queue + ":policy", JSON.stringify(settings), {
-      EX: 5,
-      NX: true,
-    });
+    const policyKey = "ns:q:" + queue + ":policy";
+    await redis.eval(
+      "local current=redis.call('GET',KEYS[1]); if not current or current==ARGV[1] then redis.call('SET',KEYS[1],ARGV[1],'EX',5) end",
+      { keys: [policyKey], arguments: [JSON.stringify(settings)] },
+    );
     await redis.set(
       "ns:w:" + worker,
       JSON.stringify({
@@ -93,7 +101,6 @@ export async function run(
       { EX: env.WORKER_TTL },
     );
   }
-  await register();
   for (const s of ["SIGTERM", "SIGINT"])
     process.once(s, () => {
       stop = true;

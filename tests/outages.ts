@@ -29,6 +29,7 @@ await fixture(async (c, q, start, url) => {
       async () => (await c.history(job.id)).at(-1)?.event.state === "completed",
       30000,
     );
+    assert.ok((await c.workers()).some((w) => w.queue === q));
     console.log("PASS restart and projection recovery", service);
   }
 });
