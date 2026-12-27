@@ -17,6 +17,7 @@ export async function fixture(
     q: string,
     start: () => ReturnType<typeof spawn>,
     url: string,
+    restart: () => Promise<void>,
   ) => Promise<void>,
 ) {
   const q = "test_" + randomBytes(6).toString("hex");
@@ -44,7 +45,7 @@ export async function fixture(
       "INSERT INTO api_keys(digest,scopes) VALUES ($1,ARRAY['admin'])",
       [digest],
     );
-    const api = launch("server");
+    let api = launch("server");
     await until(async () => {
       if (api.exitCode !== null) throw Error("API exited");
       return fetch(url + "/health")
@@ -52,7 +53,23 @@ export async function fixture(
         .catch(() => false);
     });
     await client.create(q);
-    await test(client, q, () => launch("worker"), url);
+    await test(
+      client,
+      q,
+      () => launch("worker"),
+      url,
+      async () => {
+        const exited = new Promise((resolve) => api.once("exit", resolve));
+        api.kill("SIGKILL");
+        await exited;
+        api = launch("server");
+        await until(() =>
+          fetch(url + "/ready")
+            .then((x) => x.ok)
+            .catch(() => false),
+        );
+      },
+    );
   } finally {
     for (const p of children)
       if (p.exitCode === null && !p.killed) p.kill("SIGKILL");

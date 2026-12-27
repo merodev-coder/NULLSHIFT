@@ -1,6 +1,6 @@
 {
   "name": "nullshift",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Distributed background jobs with Redis leases and PostgreSQL history",
   "main": "dist/sdk/index.js",
   "scripts": {
@@ -10,7 +10,12 @@
     "worker": "node --env-file-if-exists=.env dist/src/worker.js",
     "admin": "node --env-file-if-exists=.env dist/src/admin.js",
     "integration": "node --env-file-if-exists=.env dist/tests/integration.js",
-    "bench": "node --env-file-if-exists=.env dist/tests/bench.js"
+    "bench": "node --env-file-if-exists=.env dist/tests/bench.js",
+    "v2": "node --env-file-if-exists=.env dist/tests/v2.js",
+    "load": "node --env-file-if-exists=.env dist/tests/load.js",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --check src/*.ts sdk tests examples",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters"
   },
   "repository": {
     "type": "git",
