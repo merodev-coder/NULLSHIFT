@@ -1,4 +1,5 @@
 import { fixture, until } from "./harness.js";
+import { db } from "../src/db.js";
 await fixture(async (c, q, start) => {
   start();
   start();
@@ -31,7 +32,11 @@ await fixture(async (c, q, start) => {
   await until(
     async () =>
       (await c.metrics()).historyBacklog === 0 &&
-      (await c.history((await c.list(q))[0])).at(-1)?.event.state ===
-        "completed",
+      (
+        await db.query(
+          "SELECT id FROM jobs WHERE queue=$1 AND snapshot->>'state'='completed'",
+          [q],
+        )
+      ).rowCount === 301,
   );
 });

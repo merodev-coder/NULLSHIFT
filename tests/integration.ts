@@ -1,8 +1,28 @@
 import assert from "node:assert/strict";
 import { fixture, until } from "./harness.js";
+import { redis } from "../src/db.js";
+import { change } from "../src/engine.js";
 await fixture(async (c, q, start, url) => {
   assert.equal((await fetch(url + "/queues")).status, 401);
   const echo = { type: "echo", payload: { ok: true } };
+  await redis.connect();
+  await assert.rejects(
+    c.submit(q, { type: "echo", payload: { bad: "\u0000" } }),
+    /400/,
+  );
+  const low = await c.submit(q, echo);
+  const high = await c.submit(q, { ...echo, priority: 9 });
+  const claim = await change("claim", "", q, "owner", "fixture");
+  assert.equal(claim?.id, high.id);
+  assert.equal(await change("done", high.id, q, "other", "{}"), null);
+  await c.cancel(high.id);
+  assert.equal(await change("done", high.id, q, "owner", "{}"), null);
+  await c.cancel(low.id);
+  const later = await c.submit(q, {
+    ...echo,
+    runAt: new Date(Date.now() + 2500).toISOString(),
+  });
+  assert.equal(later.state, "delayed");
   await assert.rejects(c.submit(q, { ...echo, priority: 10 }), /400/);
   await c.pause(q);
   await assert.rejects(c.submit(q, echo), /409/);
@@ -27,6 +47,7 @@ await fixture(async (c, q, start, url) => {
   start();
   await until(() => state(slow.id, "completed"), 15000);
   assert.equal((await c.get(slow.id)).attempt, 2);
+  await until(() => state(later.id, "completed"));
   const bad = await c.submit(q, {
     type: "sleep",
     payload: { ms: 500 },
