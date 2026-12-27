@@ -1,0 +1,100 @@
+Node v26.15.0 | Windows | 2026-12-27T00:55:00.3725697Z
+
+> nullshift@2.0.0 test
+> npm run build && node --test dist/tests/*.test.js
+
+
+> nullshift@2.0.0 build
+> tsc
+
+✔ reject invalid PostgreSQL JSON and bound nesting (0.8095ms)
+✔ require TLS off loopback (0.2604ms)
+✔ prevent path traversal (0.1678ms)
+✔ every lifecycle edge (0.769ms)
+✔ reject invalid queue limits and retry ranges (2.483ms)
+✔ terminate a stuck trusted handler (366.0647ms)
+✔ safe retry reuses idempotency key and cancellation is never retried (128.9347ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 645.2777
+
+> nullshift@2.0.0 integration
+> node --env-file-if-exists=.env dist/tests/integration.js
+
+Crash to observed completion ms 4003.5144
+PASS auth, validation, pause, deduplication, cancellation, crash recovery, timeout, replay, recurrence, distributed claims and history
+
+> nullshift@2.0.0 v2
+> node --env-file-if-exists=.env dist/tests/v2.js
+
+PASS scoped V2 keys, direct and encoded paths, expiry, bulk authorization
+PASS duplicate acknowledgment, FIFO, fairness, capacity, execution pause and concurrency
+PASS dependency outcomes, fixed retries, worker discovery, snapshot-checked archival and fallback
+PASS API and projector restart during work and duplicate HTTP retry
+PASS stale stream replay, malformed event preservation and repair
+
+> nullshift@2.0.0 bench
+> node --env-file-if-exists=.env dist/tests/bench.js
+
+{
+  accepted: 16.646799999999985,
+  observed: 5640.099999999999,
+  perSecond: 745.9313176279975,
+  p50: 9.269900000000234,
+  p95: 15.573300000000017,
+  p99: 88.55959999999959
+}
+
+> nullshift@2.0.0 load
+> node --env-file-if-exists=.env dist/tests/load.js
+
+{ workers: 2, idleCommands: 252, probeWait: 0 }
+{
+  jobs: 2000,
+  submitted: 2255.2988000000005,
+  elapsed: 2909.9221,
+  peak: 510,
+  lagMs: 319,
+  commands: 128427,
+  redisBytes: 10653541,
+  percentiles: [ 12.072500000000218, 19.464600000000246, 28.656299999999646 ]
+}
+[ { wait: 228.81059470264867, execution: 3.0899550224887555 } ]
+
+> nullshift@2.0.0 load
+> node --env-file-if-exists=.env dist/tests/load.js
+
+{ workers: 1, idleCommands: 150, probeWait: 1 }
+{
+  jobs: 2000,
+  submitted: 2251.4049000000005,
+  elapsed: 5008.963400000001,
+  peak: 628,
+  lagMs: 414,
+  commands: 132531,
+  redisBytes: 12538946,
+  percentiles: [ 11.406399999999849, 20.31959999999981, 34.873499999999694 ]
+}
+[ { wait: 1064.5307346326836, execution: 2.8775612193903046 } ]
+
+> nullshift@2.0.0 load
+> node --env-file-if-exists=.env dist/tests/load.js
+
+{ workers: 2, idleCommands: 256, probeWait: 1 }
+{
+  jobs: 20000,
+  submitted: 31313.850100000003,
+  elapsed: 31661.491800000003,
+  peak: 3167,
+  lagMs: 2300,
+  commands: 1561168,
+  redisBytes: 31250215,
+  percentiles: [ 6.331699999998818, 13.572299999999814, 18.399100000000544 ]
+}
+[ { wait: 66.5285235738213, execution: 2.990000499975001 } ]
+{ peakBytes: 431869952, totalSampledCPUms: 26840 }

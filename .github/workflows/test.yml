@@ -26,6 +26,11 @@ jobs:
           npm pack --dry-run
       - run: npm audit --audit-level=high
       - run: docker compose -f compose.yaml -f compose.app.yaml config --quiet && docker build -t nullshift:ci .
+      - name: Verify API and scaled workers from containers
+        run: |
+          docker compose -f compose.test.yaml down -v
+          docker compose -f compose.yaml -f compose.app.yaml up --build -d --scale worker=2
+          curl --retry 15 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:3000/ready
       - uses: actions/upload-artifact@v4
         if: always()
         with:
