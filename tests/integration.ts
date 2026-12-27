@@ -42,10 +42,12 @@ await fixture(async (c, q, start, url) => {
   const p = start();
   const state = async (id: string, s: string) => (await c.get(id)).state === s;
   await until(() => state(slow.id, "processing"));
+  const died = performance.now();
   p.kill("SIGKILL");
   start();
   start();
   await until(() => state(slow.id, "completed"), 15000);
+  console.log("Crash to observed completion ms", performance.now() - died);
   assert.equal((await c.get(slow.id)).attempt, 2);
   await until(() => state(later.id, "completed"));
   const bad = await c.submit(q, {

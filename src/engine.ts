@@ -68,6 +68,17 @@ export async function submit(
     JSON.stringify(p),
   );
 }
+let sha: string | undefined;
+async function execute(args: string[]) {
+  sha ??= await redis.scriptLoad(script);
+  try {
+    return await redis.evalSha(sha, { arguments: args });
+  } catch (e) {
+    if (!(e instanceof Error && e.message.startsWith("NOSCRIPT"))) throw e;
+    sha = await redis.scriptLoad(script);
+    return redis.evalSha(sha, { arguments: args });
+  }
+}
 export async function change(
   action:
     | "claim"
@@ -83,16 +94,14 @@ export async function change(
   queue = "",
   ...args: string[]
 ) {
-  const s = await redis.eval(script, {
-    arguments: [
-      action,
-      id,
-      "ns:q:" + queue + ":",
-      String(env.LEASE_MS),
-      String(env.BACKLOG),
-      ...args,
-    ],
-  });
+  const s = await execute([
+    action,
+    id,
+    "ns:q:" + queue + ":",
+    String(env.LEASE_MS),
+    String(env.BACKLOG),
+    ...args,
+  ]);
   if (s === "capacity") throw new Problem(429, "QUEUE_FULL");
   if (s === "overload") throw new Problem(503, "OVERLOAD");
   if (s === "dependency") throw new Problem(409, "INVALID_DEPENDENCY");

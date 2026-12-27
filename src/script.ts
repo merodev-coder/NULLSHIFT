@@ -22,6 +22,11 @@ local function read(i)
  return j
 end
 end
+local function observe(label,ms)
+ local bucket='inf'
+ for _,cut in ipairs({5,10,25,50,100,500,1000,5000}) do if ms<=cut then bucket=tostring(cut) break end end
+ r('HINCRBY','ns:timing',label..'_bin_'..bucket,1)
+end
 local function save(j,state,reason)
  if j.state then
  local ok=false
@@ -34,6 +39,7 @@ local function save(j,state,reason)
  end
  if j.state=='processing' and j.startedAt then
  j.duration=now-j.startedAt
+ observe('execution',j.duration)
  r('HINCRBY','ns:timing','executionMs',j.duration)
  end
  j.state=state
@@ -101,6 +107,7 @@ if op=='add' then
  return ready(j)
 end
 if op=='tick' then
+ if not p.maxConcurrent then return nil end
  for _,i in ipairs(r('ZRANGEBYSCORE',q..'leases','-inf',now,'LIMIT',0,32)) do
   local j=read(i)
  if j and j.state=='processing' then fail(j,'lease expired') end
@@ -161,6 +168,7 @@ if op=='claim' then
  r('ZREM',q..'ready',m)
  j.startedAt=now
  j.waitMs=now-j.updatedAt
+ observe('wait',j.waitMs)
  r('HINCRBY','ns:timing','waitMs',j.waitMs)
  j.member=nil
  j.attempt=j.attempt+1
@@ -187,6 +195,7 @@ if op=='cancel' then
  j.token=nil
  return save(j,'cancelled')
 end
+if (op=='replay' or op=='cancel') and ARGV[5] then p=cjson.decode(ARGV[5]) end
 if op=='replay' and j.state=='dead-lettered' then
  if full() then return 'capacity' end
  if overloaded() then return 'overload' end

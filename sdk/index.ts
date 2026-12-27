@@ -215,6 +215,8 @@ export class Nullshift {
     return this.request<{
       transitions: Record<string, string>;
       historyBacklog: number;
+      gauges: Record<string, number>;
+      timing: Record<string, string>;
     }>("/metrics");
   }
 }

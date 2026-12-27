@@ -25,18 +25,38 @@ export async function fixture(
   const digest = createHash("sha256").update(key).digest("hex");
   const url = "http://127.0.0.1:" + env.PORT;
   const client = new Nullshift(url, key);
+  const samples = new Map<number, { cpuMs: number; rss: number }>();
+  let peakBytes = 0;
+  const profile = process.env.PROFILE === "1";
   const children: ReturnType<typeof spawn>[] = [];
   function launch(script: string) {
-    const p = spawn(process.execPath, ["dist/src/" + script + ".js"], {
-      env: {
-        ...process.env,
-        QUEUE: q,
-        LEASE_MS: "1200",
-        CONCURRENCY: "2",
-        RATE_LIMIT: "5000",
+    const p = spawn(
+      process.execPath,
+      [
+        ...(profile ? ["--import", "./dist/tests/sample.js"] : []),
+        "dist/src/" + script + ".js",
+      ],
+      {
+        env: {
+          ...process.env,
+          QUEUE: q,
+          LEASE_MS: "1200",
+          CONCURRENCY: "2",
+          RATE_LIMIT: profile ? "100000" : "5000",
+        },
+        stdio: profile
+          ? ["ignore", "ignore", "inherit", "ipc"]
+          : ["ignore", "ignore", "inherit"],
       },
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+    );
+    if (profile)
+      p.on("message", (data: { cpuMs: number; rss: number }) => {
+        samples.set(p.pid!, data);
+        peakBytes = Math.max(
+          peakBytes,
+          [...samples.values()].reduce((s, x) => s + x.rss, 0),
+        );
+      });
     children.push(p);
     return p;
   }
@@ -71,6 +91,14 @@ export async function fixture(
       },
     );
   } finally {
+    if (profile)
+      console.log({
+        peakBytes,
+        totalSampledCPUms: [...samples.values()].reduce(
+          (s, x) => s + x.cpuMs,
+          0,
+        ),
+      });
     for (const p of children)
       if (p.exitCode === null && !p.killed) p.kill("SIGKILL");
     await db.query("DELETE FROM api_keys WHERE digest=$1", [digest]);

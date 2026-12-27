@@ -139,7 +139,7 @@ app.post(["/queues/:queue/jobs", "/queues/:queue/bulk"], async (req, res) => {
   void redis
     .hIncrBy(
       "ns:timing",
-      "submit_le_" + ([5, 10, 25, 50, 100, 500].find((x) => ms <= x) || "inf"),
+      "submit_bin_" + ([5, 10, 25, 50, 100, 500].find((x) => ms <= x) || "inf"),
       1,
     )
     .catch(() => {});
@@ -160,7 +160,15 @@ app.post("/bulk/:action", async (req, res) => {
   const out = [];
   for (const j of jobs)
     if (j)
-      out.push({ id: j.id, changed: !!(await change(action, j.id, j.queue)) });
+      out.push({
+        id: j.id,
+        changed: !!(await change(
+          action,
+          j.id,
+          j.queue,
+          JSON.stringify(await config(j.queue)),
+        )),
+      });
   res.json(out);
 });
 app.get("/queues/:queue/snapshots", async (req, res) => {
@@ -249,7 +257,12 @@ app.post("/jobs/:id/:action", async (req, res) => {
     action === "cancel" ? "jobs:cancel" : "jobs:replay",
     res.locals.job.queue,
   );
-  const j = await change(action, req.params.id, res.locals.job.queue);
+  const j = await change(
+    action,
+    req.params.id,
+    res.locals.job.queue,
+    JSON.stringify(await config(res.locals.job.queue)),
+  );
   if (!j) return res.sendStatus(409);
   res.json(expose(j));
 });

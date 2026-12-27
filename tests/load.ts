@@ -21,7 +21,8 @@ await fixture(async (c, q, start) => {
     probeWait: h[1].event.at - h[0].event.at,
   });
   const t = performance.now();
-  let peak = 0;
+  let peak = 0,
+    lagMs = 0;
   const times: number[] = [];
   const n = Number(process.env.ROUNDS || 100);
   await Promise.all(
@@ -36,8 +37,11 @@ await fixture(async (c, q, start) => {
           delayMs: i % 7 ? 0 : 100,
         });
         times.push(performance.now() - s);
-        if (i % 20 === 0)
-          peak = Math.max(peak, (await c.metrics()).historyBacklog);
+        if (i % 20 === 0) {
+          const m = await c.metrics();
+          peak = Math.max(peak, m.historyBacklog);
+          lagMs = Math.max(lagMs, m.gauges.lagMs);
+        }
       }
     }),
   );
@@ -60,6 +64,7 @@ await fixture(async (c, q, start) => {
     submitted,
     elapsed,
     peak,
+    lagMs,
     commands: (await count()) - initial,
     redisBytes: await info("used_memory"),
     percentiles: [0.5, 0.95, 0.99].map(
