@@ -1,3 +1,4 @@
+import { dropResponse } from "./drop.js";
 import { spawn } from "node:child_process";
 import { randomBytes, createHash } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
@@ -18,6 +19,7 @@ export async function fixture(
     start: () => ReturnType<typeof spawn>,
     url: string,
     restart: () => Promise<void>,
+    interruptResponse: () => Promise<void>,
   ) => Promise<void>,
 ) {
   const q = "test_" + randomBytes(6).toString("hex");
@@ -73,6 +75,7 @@ export async function fixture(
         .catch(() => false);
     });
     await client.create(q);
+
     await test(
       client,
       q,
@@ -89,6 +92,7 @@ export async function fixture(
             .catch(() => false),
         );
       },
+      () => dropResponse(url, key, q),
     );
   } finally {
     if (profile)

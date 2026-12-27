@@ -5,7 +5,8 @@ import { get, change } from "../src/engine.js";
 import { drain } from "../src/history.js";
 import { randomBytes, createHash, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
-await fixture(async (c, q, start, url, restart) => {
+await fixture(async (c, q, start, url, restart, interruptResponse) => {
+  await interruptResponse();
   await redis.connect();
   const key = randomBytes(32).toString("hex");
   const digest = createHash("sha256").update(key).digest("hex");
