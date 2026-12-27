@@ -89,6 +89,18 @@ await fixture(async (c, q, start, url, restart) => {
   console.log(
     "PASS duplicate acknowledgment, FIFO, fairness, capacity, execution pause and concurrency",
   );
+  const pressureKey = "ns:q:" + q + ":ready";
+  const ghost = "00000000000000000000:" + randomUUID();
+  await redis.zAdd(pressureKey, { score: -10, value: ghost });
+  try {
+    await assert.rejects(
+      change("claim", "", q, "a", "test"),
+      /inconsistent ready/,
+    );
+    assert.equal(await redis.zScore(pressureKey, ghost), -10);
+  } finally {
+    await redis.zRem(pressureKey, ghost);
+  }
   const parent = await c.submit(q, echo);
   const child = await c.submit(q, { ...echo, dependsOn: parent.id });
   const failed = await c.submit(q, { type: "absent" });
@@ -127,6 +139,16 @@ await fixture(async (c, q, start, url, restart) => {
   await until(async () => (await c.history(pending.id)).length >= 3);
   console.log(
     "PASS API and projector restart during work and duplicate HTTP retry",
+  );
+  const archived = await c.get(child.id);
+  await db.query("UPDATE jobs SET archived=NULL WHERE id=$1", [archived.id]);
+  await redis.zAdd("ns:archiving", {
+    score: archived.version,
+    value: archived.id,
+  });
+  assert.equal((await c.get(child.id)).state, "completed");
+  await until(
+    async () => (await redis.zScore("ns:archiving", child.id)) === null,
   );
   const stream = "test:" + randomUUID();
   const event = {

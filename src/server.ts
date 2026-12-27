@@ -224,8 +224,8 @@ app.use("/jobs/:id", async (req, res, next) => {
     (await get(id)) ??
     (
       await db.query(
-        "SELECT snapshot FROM jobs WHERE id=$1 AND archived IS NOT NULL",
-        [id],
+        "SELECT snapshot FROM jobs WHERE id=$1 AND (archived IS NOT NULL OR version=$2)",
+        [id, await redis.zScore("ns:archiving", id)],
       )
     ).rows[0]?.snapshot;
   if (!j) return res.sendStatus(404);

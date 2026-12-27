@@ -32,7 +32,7 @@ export async function drain(stream = "ns:events") {
  INSERT INTO jobs(id,queue,snapshot,version)
  SELECT DISTINCT ON (j->>'id') (j->>'id')::uuid,j->>'queue',j,(j->>'version')::bigint FROM items
  ORDER BY j->>'id',(j->>'version')::bigint DESC
- ON CONFLICT (id) DO UPDATE SET snapshot=excluded.snapshot,version=excluded.version WHERE jobs.version<excluded.version`,
+ ON CONFLICT (id) DO UPDATE SET snapshot=excluded.snapshot,version=excluded.version,archived=NULL,trimmed=false WHERE jobs.version<excluded.version`,
       [JSON.stringify(events)],
     );
     await client.query(

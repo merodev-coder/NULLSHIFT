@@ -184,6 +184,7 @@ if op=='archive' and j.version==tonumber(ARGV[5]) and (j.state=='completed' or j
  r('ZREM',q..'all',id)
  r('ZREM',q..'dead',id)
  r('ZREM','ns:archive',id)
+ r('ZADD','ns:archiving',j.version,id)
  r('DEL','ns:j:'..id)
  return cjson.encode(j)
 end

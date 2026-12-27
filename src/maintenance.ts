@@ -12,11 +12,21 @@ export async function cleanup(apply = false) {
     const live = await get(id);
     if (!row || !live || Number(row.version) !== live.version) continue;
     eligible.push(id);
-    if (apply && (await change("archive", id, row.queue, row.version)))
-      await db.query(
-        "UPDATE jobs SET archived=now() WHERE id=$1 AND version=$2",
-        [id, row.version],
+    if (apply) await change("archive", id, row.queue, row.version);
+  }
+  // A crash after Redis removal leaves an acknowledgment to retry.
+  if (apply) {
+    for (const { value: id, score: version } of await redis.zRangeWithScores(
+      "ns:archiving",
+      0,
+      31,
+    )) {
+      const result = await db.query(
+        "UPDATE jobs SET archived=coalesce(archived,now()) WHERE id=$1 AND version=$2",
+        [id, version],
       );
+      if (result.rowCount) await redis.zRem("ns:archiving", id);
+    }
   }
   const old =
     await db.query(`SELECT id FROM jobs JOIN queues ON queues.name=jobs.queue WHERE archived IS NOT NULL AND NOT trimmed
