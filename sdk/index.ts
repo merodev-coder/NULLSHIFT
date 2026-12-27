@@ -1,3 +1,4 @@
+let transport: Promise<typeof import("./node.js")> | undefined;
 export class NullshiftError extends Error {
   constructor(
     public status: number,
@@ -79,7 +80,7 @@ export class Nullshift {
         const timeout = AbortSignal.timeout(this.options.timeoutMs ?? 10000);
         const send =
           this.options.transport === "node"
-            ? (await import("./node.js")).nodeRequest
+            ? (await (transport ??= import("./node.js"))).nodeRequest
             : fetch;
         const r = await send(this.url + path, {
           method,

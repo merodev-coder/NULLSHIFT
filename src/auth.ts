@@ -40,6 +40,31 @@ async function limit(key: string, max: number) {
   );
   if (Number(n) > max) throw new Problem(429, "RATE_LIMIT");
 }
+type Access = Grant & { config: unknown; stale: boolean };
+// Share only queued reads. Drop the entry before dispatch so a later request
+// cannot reuse an earlier database snapshot after a revoke or policy update.
+const pending = new Map<string, Promise<Access | undefined>>();
+function lookup(digest: string, queue?: string) {
+  const id = digest + ":" + (queue ?? "");
+  const queued = pending.get(id);
+  if (queued) return queued;
+  const task = new Promise<void>((resolve) => setImmediate(resolve)).then(
+    async () => {
+      pending.delete(id);
+      const { rows } = await db.query<Access>({
+        name: "grant-and-policy",
+        text: `SELECT k.scopes,k.allowed,q.config,
+ (k.last_used IS NULL OR k.last_used<now()-interval '1 minute') AS stale
+ FROM api_keys k LEFT JOIN queues q ON q.name=$2
+ WHERE k.digest=$1 AND k.revoked IS NULL AND (k.expires IS NULL OR k.expires>now())`,
+        values: [digest, queue ?? null],
+      });
+      return rows[0];
+    },
+  );
+  pending.set(id, task);
+  return task;
+}
 export const authenticate: RequestHandler = async (req, res, next) => {
   const key = /^Bearer ([0-9a-f]{64})$/.exec(
     req.get("authorization") || "",
@@ -55,16 +80,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   if (!key) throw new Problem(401, "UNAUTHORIZED");
   // Read policy and current grant in the same snapshot, without caching credentials.
   const queue = /^\/queues\/([\w-]{1,64})(?:\/|$)/.exec(req.path)?.[1];
-  const {
-    rows: [grant],
-  } = await db.query<Grant & { config: unknown; stale: boolean }>({
-    name: "grant-and-policy",
-    text: `SELECT k.scopes,k.allowed,q.config,
- (k.last_used IS NULL OR k.last_used<now()-interval '1 minute') AS stale
- FROM api_keys k LEFT JOIN queues q ON q.name=$2
- WHERE k.digest=$1 AND k.revoked IS NULL AND (k.expires IS NULL OR k.expires>now())`,
-    values: [digest, queue ?? null],
-  });
+  const grant = await lookup(digest, queue);
   if (!grant) throw new Problem(401, "UNAUTHORIZED");
   if (counted === 0) await limit(digest, env.RATE_LIMIT);
   res.locals.grant = grant;
