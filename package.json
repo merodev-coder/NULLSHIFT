@@ -1,7 +1,7 @@
 {
   "name": "nullshift",
   "version": "1.0.0",
-  "description": "",
+  "description": "Distributed background jobs with Redis leases and PostgreSQL history",
   "main": "dist/sdk/index.js",
   "scripts": {
     "test": "npm run build && node --test dist/tests/*.test.js",
@@ -37,5 +37,8 @@
     "prettier": "^3.10.3",
     "typescript": "^5.9.3"
   },
-  "types": "dist/sdk/index.d.ts"
+  "types": "dist/sdk/index.d.ts",
+  "files": [
+    "dist/sdk"
+  ]
 }
