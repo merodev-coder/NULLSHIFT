@@ -30,6 +30,7 @@ export async function dropResponse(url: string, key: string, q: string) {
     if (!address || typeof address === "string") throw Error();
     const c = new Nullshift("http://127.0.0.1:" + address.port, key, {
       retries: 1,
+      transport: process.env.SDK_TRANSPORT === "node" ? "node" : "fetch",
     });
     const job = await c.submit(q, { type: "echo" });
     assert.equal(requests, 2);

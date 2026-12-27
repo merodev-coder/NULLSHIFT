@@ -26,7 +26,9 @@ export async function fixture(
   const key = randomBytes(32).toString("hex");
   const digest = createHash("sha256").update(key).digest("hex");
   const url = "http://127.0.0.1:" + env.PORT;
-  const client = new Nullshift(url, key);
+  const client = new Nullshift(url, key, {
+    transport: process.env.SDK_TRANSPORT === "node" ? "node" : "fetch",
+  });
   const samples = new Map<number, { cpuMs: number; rss: number }>();
   let peakBytes = 0;
   const profile = process.env.PROFILE === "1";

@@ -47,6 +47,7 @@ export class Nullshift {
     key: string,
     private options: {
       signal?: AbortSignal;
+      transport?: "node" | "fetch";
       timeoutMs?: number;
       retries?: number;
     } = {},
@@ -76,7 +77,11 @@ export class Nullshift {
     for (let i = 0; ; i++) {
       try {
         const timeout = AbortSignal.timeout(this.options.timeoutMs ?? 10000);
-        const r = await fetch(this.url + path, {
+        const send =
+          this.options.transport === "node"
+            ? (await import("./node.js")).nodeRequest
+            : fetch;
+        const r = await send(this.url + path, {
           method,
           redirect: "error",
           signal: this.options.signal

@@ -22,6 +22,7 @@ jobs:
           npm run admin -- migrate
           npm run integration | tee -a results.txt
           npm run v2 | tee -a results.txt
+          SDK_TRANSPORT=node npm run v2 | tee -a results.txt
           node --env-file=.env dist/tests/outages.js | tee -a results.txt
           npm pack --dry-run
       - run: npm audit --audit-level=high

@@ -22,6 +22,7 @@ await fixture(async (c, q, start) => {
   const perSecond = 300000 / (performance.now() - begin);
   samples.sort((a, b) => a - b);
   console.log({
+    transport: process.env.SDK_TRANSPORT ?? "fetch",
     accepted,
     observed,
     perSecond,
